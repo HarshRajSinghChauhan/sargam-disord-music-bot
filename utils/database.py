@@ -21,6 +21,7 @@ class Database:
             self.dsn = 'postgresql://' + self.dsn[11:]
         self.is_postgres = bool(self.dsn)
         self.pool = None
+        self._initialized = False
         self._ensure_dirs()
 
     def _ensure_dirs(self):
@@ -31,6 +32,8 @@ class Database:
     # ==================== INITIALIZATION & MIGRATIONS ====================
 
     async def init_db(self):
+        if self._initialized:
+            return
         self._ensure_dirs()
         if self.is_postgres:
             try:
@@ -40,6 +43,7 @@ class Database:
                     min_size=0,
                     max_size=5,
                     max_inactive_connection_lifetime=30.0,
+                    timeout=30.0,
                     command_timeout=15.0
                 )
                 async with self.pool.acquire() as conn:
@@ -86,6 +90,7 @@ class Database:
                         CREATE INDEX IF NOT EXISTS idx_soundboard_guild 
                         ON soundboard_sounds(guild_id);
                     """)
+                self._initialized = True
                 logger.info("Connected to Neon / PostgreSQL and verified schema.")
                 return
             except Exception as e:
@@ -94,6 +99,7 @@ class Database:
 
         # SQLite Fallback
         await asyncio.to_thread(self._init_sqlite_sync)
+        self._initialized = True
         logger.info(f"Initialized local SQLite database at {self.db_path}.")
 
     def _get_sqlite_connection(self) -> sqlite3.Connection:
@@ -579,9 +585,14 @@ class Database:
 
     # ==================== CLUSTER & ACTIVE NODE COORDINATION ====================
 
+    @staticmethod
+    def _is_quota_error(err: Exception) -> bool:
+        msg = str(err).lower()
+        return "exceeded the quota" in msg or "quota" in msg and "upgrade your plan" in msg
+
     async def update_heartbeat(self, node: str):
         """Update or insert active heartbeat for this node with automatic retries."""
-        if self.is_postgres:
+        if self.is_postgres and self.pool:
             for attempt in range(3):
                 try:
                     async with self.pool.acquire() as conn:
@@ -592,6 +603,9 @@ class Database:
                         """, node)
                     return
                 except Exception as e:
+                    if self._is_quota_error(e):
+                        logger.error(f"Postgres quota exceeded during heartbeat update: {e}")
+                        return
                     if attempt == 2:
                         logger.error(f"Failed to update cluster heartbeat on Postgres: {e}")
                     await asyncio.sleep(1.0)
@@ -613,7 +627,7 @@ class Database:
 
     async def is_node_active(self, node: str, timeout_seconds: int = 45) -> bool:
         """Check if a specific node has sent a heartbeat within the timeout window with retries."""
-        if self.is_postgres:
+        if self.is_postgres and self.pool:
             for attempt in range(3):
                 try:
                     async with self.pool.acquire() as conn:
@@ -625,6 +639,9 @@ class Database:
                             return float(row['diff']) < timeout_seconds
                         return False
                 except Exception as e:
+                    if self._is_quota_error(e):
+                        logger.error(f"Postgres quota exceeded while checking node activity: {e}")
+                        return False
                     if attempt == 2:
                         logger.error(f"Failed to query node activity on Postgres: {e}")
                     await asyncio.sleep(1.0)
