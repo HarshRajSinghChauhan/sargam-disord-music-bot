@@ -72,6 +72,7 @@ class Music(commands.Cog):
                 # 3. Get stream source
                 try:
                     source = await YTDLSource.get_stream_source(state.current, loop=self.bot.loop)
+                    source.volume = 1.0
                     state.mixer.music_volume = state.volume
                     if isinstance(source.data, dict):
                         state.current.update(source.data)

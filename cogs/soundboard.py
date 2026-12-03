@@ -52,7 +52,7 @@ def validate_audio_file(file_path: str, max_duration: float = MAX_DURATION_SECON
 def get_ffmpeg_kwargs() -> dict:
     """Returns FFmpeg arguments, detecting local binary if present."""
     kwargs = {
-        'options': '-vn -filter:a "aresample=48000" -ar 48000 -ac 2'
+        'options': '-vn -filter:a "aresample=48000"'
     }
     local_ffmpeg = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'ffmpeg.exe')
     if os.path.exists(local_ffmpeg):

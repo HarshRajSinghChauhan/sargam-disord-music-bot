@@ -194,7 +194,7 @@ class JoinSound(commands.Cog):
             state.mixer.duck_volume = duck_vol
 
             ffmpeg_options = {
-                'options': '-vn -filter:a "aresample=48000" -ar 48000 -ac 2'
+                'options': '-vn -filter:a "aresample=48000"'
             }
             sfx_source = discord.FFmpegPCMAudio(sound_path, **ffmpeg_options)
             user_vol = sound_record['volume'] / 100.0
@@ -438,7 +438,7 @@ class JoinSound(commands.Cog):
             state.mixer.duck_volume = float(settings.get('duck_volume', 0.25))
 
             ffmpeg_options = {
-                'options': '-vn -filter:a "aresample=48000" -ar 48000 -ac 2'
+                'options': '-vn -filter:a "aresample=48000"'
             }
             sfx = discord.FFmpegPCMAudio(sound['sound_path'], **ffmpeg_options)
             state.mixer.add_overlay(sfx, volume=sound['volume'] / 100.0, duck_music=True)

@@ -673,8 +673,10 @@ class YTDLSource(discord.PCMVolumeTransformer):
         headers = data.get('http_headers', {})
         user_agent = headers.get('User-Agent', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36')
 
+        protocol = str(data.get('protocol', '')).lower()
+        is_hls = 'm3u8' in protocol or '.m3u8' in filename or 'manifest.googlevideo.com' in filename
         is_youtube_stream = 'googlevideo.com' in filename or 'youtube.com' in filename
-        if is_youtube_stream and extraction_proxy and extraction_proxy.startswith('http'):
+        if is_youtube_stream and not is_hls and extraction_proxy and extraction_proxy.startswith('http'):
             print(f"[FFmpeg] Piping stream through python urllib to bypass FFmpeg proxy auth bugs", flush=True)
             import urllib.request
             import io
@@ -725,7 +727,7 @@ class YTDLSource(discord.PCMVolumeTransformer):
                 stream = ResumableProxyStream(filename, extraction_proxy, headers)
                 pipe_options = {
                     'options': '-vn',
-                    'before_options': f'-probesize 10M -analyzeduration 10M'
+                    'before_options': '-probesize 1M -analyzeduration 2000000'
                 }
                 return cls(discord.FFmpegPCMAudio(stream, pipe=True, **pipe_options), data=data)
             except Exception as e:
