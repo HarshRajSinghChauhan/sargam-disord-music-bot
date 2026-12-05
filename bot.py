@@ -135,7 +135,7 @@ async def _send_cloud_signal(session: aiohttp.ClientSession, endpoint: str):
     url = f"{CLOUD_URL}/cluster/{endpoint}"
     headers = {'X-Cluster-Token': get_cluster_auth_token()}
     try:
-        async with session.post(url, headers=headers, timeout=aiohttp.ClientTimeout(total=10)) as resp:
+        async with session.post(url, headers=headers, timeout=aiohttp.ClientTimeout(total=25)) as resp:
             if resp.status >= 400:
                 print(f"[Cluster HTTP Warning] {endpoint} returned {resp.status}", flush=True)
     except Exception as e:
@@ -164,7 +164,8 @@ async def run_laptop_node():
         print("[Cluster] Announcing Laptop node to database...", flush=True)
         await db.update_heartbeat('laptop')
     if not CLOUD_URL and not CLUSTER_DB_SYNC:
-        print("[Cluster] Local mode active (CLOUD_URL & CLUSTER_DB_SYNC not set; cloud standby sync disabled).", flush=True)
+        print("[Cluster WARNING] CLOUD_URL is not set in .env! Render will NOT enter standby.", flush=True)
+        print("[Cluster WARNING] Running both Laptop and Render with the same bot token will break Discord voice!", flush=True)
 
     if CLOUD_URL or CLUSTER_DB_SYNC:
         print("[Cluster] Waiting 3 seconds for Cloud (Render) instance to yield connection...", flush=True)
