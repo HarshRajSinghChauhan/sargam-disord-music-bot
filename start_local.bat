@@ -12,6 +12,9 @@ echo.
 :: Mark this node as the local laptop
 set BOT_NODE=laptop
 
+:: Notify Render to enter Standby via HTTP (0 Neon DB queries)
+if "%CLOUD_URL%"=="" set CLOUD_URL=https://sargam-disord-music-bot.onrender.com
+
 :: Ensure local ffmpeg is in PATH
 set PATH=%~dp0;C:\Users\harsh\AppData\Local\Microsoft\WinGet\Packages\Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe\ffmpeg-9.0.2-full_build\bin;%PATH%
 
