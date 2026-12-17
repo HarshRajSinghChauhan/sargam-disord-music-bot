@@ -353,7 +353,6 @@ def get_ytdl_instance(noplaylist: bool = False, use_cookies: bool = True, proxy:
         'quiet': True,
         'no_warnings': True,
         'default_search': 'auto',
-        'source_address': '0.0.0.0',
         'socket_timeout': 8,
         'retries': 0,
         'fragment_retries': 0,
@@ -700,7 +699,16 @@ class YTDLSource(discord.PCMVolumeTransformer):
         filename = data.get('url')
         if not filename:
             raise Exception(f"Could not find stream URL for {title}")
-        
+
+        # Respect YouTube's available_at delay (e.g. TV/TVHTML5 requires ~4s before requesting googlevideo URL)
+        import time
+        available_at = data.get('available_at')
+        if available_at:
+            wait_sec = float(available_at) - time.time()
+            if 0 < wait_sec <= 15:
+                print(f"[Stream] Waiting {wait_sec:.1f}s for YouTube stream availability...", flush=True)
+                await asyncio.sleep(wait_sec + 0.25)
+
         headers = data.get('http_headers', {})
         user_agent = headers.get('User-Agent', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36')
 
@@ -727,7 +735,8 @@ class YTDLSource(discord.PCMVolumeTransformer):
                         try: self.resp.close()
                         except: pass
                     req_headers = dict(self.headers)
-                    req_headers['Range'] = f'bytes={self.position}-'
+                    if self.position > 0:
+                        req_headers['Range'] = f'bytes={self.position}-'
                     req = urllib.request.Request(self.url, headers=req_headers)
                     self.resp = self.opener.open(req, timeout=10)
                     
@@ -755,7 +764,7 @@ class YTDLSource(discord.PCMVolumeTransformer):
                         except: pass
 
             try:
-                stream = ResumableProxyStream(filename, extraction_proxy, headers)
+                stream = await loop.run_in_executor(None, lambda: ResumableProxyStream(filename, extraction_proxy, headers))
                 pipe_options = {
                     'options': '-vn',
                     'before_options': '-probesize 1M -analyzeduration 2000000'
@@ -767,7 +776,7 @@ class YTDLSource(discord.PCMVolumeTransformer):
 
         dynamic_ffmpeg_options = {
             'options': '-vn',
-            'before_options': f'-reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5 -probesize 10M -analyzeduration 10M -user_agent "{user_agent}"'
+            'before_options': f'-reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5 -probesize 1M -analyzeduration 2000000 -user_agent "{user_agent}"'
         }
         
         return cls(discord.FFmpegPCMAudio(filename, **dynamic_ffmpeg_options), data=data)
