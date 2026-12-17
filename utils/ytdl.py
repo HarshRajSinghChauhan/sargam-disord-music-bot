@@ -331,11 +331,18 @@ def get_ytdl_instance(noplaylist: bool = False, use_cookies: bool = True, proxy:
     ensure_cookies_written()
     cookies_path = 'cookies.txt'
     
-    # Default to android mobile client which bypasses YouTube's datacenter IP bot detection
-    clients = player_clients or ['android']
-    
+    extractor_args = {
+        'youtubetab': {
+            'skip': ['authcheck']
+        }
+    }
+    if player_clients:
+        extractor_args['youtube'] = {
+            'player_client': player_clients
+        }
+
     options = {
-        'format': 'bestaudio/best/bestaudio*/best*',
+        'format': 'bestaudio[protocol!=m3u8_native][protocol!=m3u8]/bestaudio/best/bestaudio*/best*',
         'outtmpl': '%(extractor)s-%(id)s-%(title)s.%(ext)s',
         'restrictfilenames': True,
         'noplaylist': noplaylist,
@@ -351,14 +358,7 @@ def get_ytdl_instance(noplaylist: bool = False, use_cookies: bool = True, proxy:
         'retries': 0,
         'fragment_retries': 0,
         'js_runtimes': {'node': {}, 'deno': {}},
-        'extractor_args': {
-            'youtubetab': {
-                'skip': ['authcheck']
-            },
-            'youtube': {
-                'player_client': clients
-            }
-        }
+        'extractor_args': extractor_args
     }
     
     if proxy:
@@ -377,7 +377,7 @@ def extract_youtube_info(target: str, noplaylist: bool = False):
 
     last_err = None
 
-    # Step 1: Try each proxy with the android client (which bypasses bot check on good IPs)
+    # Step 1: Try each proxy (android first; retry default clients on same proxy only if format unavailable)
     for p in proxies:
         masked = re.sub(r':([^:@/]+)@', ':****@', p)
         try:
@@ -393,10 +393,41 @@ def extract_youtube_info(target: str, noplaylist: bool = False):
                 return data, p
         except Exception as err:
             last_err = err
+            err_line = str(err).splitlines()[0]
+            if "Requested format is not available" in str(err):
+                try:
+                    ydl, _ = get_ytdl_instance(
+                        noplaylist=noplaylist,
+                        use_cookies=cookies_available,
+                        proxy=p,
+                        player_clients=None
+                    )
+                    data = ydl.extract_info(target, download=False)
+                    if data:
+                        mark_proxy_success(p)
+                        return data, p
+                except Exception as err2:
+                    last_err = err2
+                    err_line = str(err2).splitlines()[0]
             mark_proxy_failed(p)
-            print(f"[YTDL] Proxy {masked} failed for '{target}': {str(err).splitlines()[0]}", flush=True)
+            print(f"[YTDL] Proxy {masked} failed for '{target}': {err_line}", flush=True)
 
-    # Step 2: Direct IP with android client (works if running locally or on unblocked server)
+    # Step 2: Direct IP with yt-dlp default clients (best for residential/unblocked IP + Node.js)
+    try:
+        ydl, _ = get_ytdl_instance(
+            noplaylist=noplaylist,
+            use_cookies=cookies_available,
+            proxy=None,
+            player_clients=None
+        )
+        data = ydl.extract_info(target, download=False)
+        if data:
+            return data, None
+    except Exception as err:
+        last_err = err
+        print(f"[YTDL] Direct IP default client failed for '{target}': {str(err).splitlines()[0]}", flush=True)
+
+    # Step 3: Direct IP with android client fallback
     try:
         ydl, _ = get_ytdl_instance(
             noplaylist=noplaylist,
@@ -411,7 +442,7 @@ def extract_youtube_info(target: str, noplaylist: bool = False):
         last_err = err
         print(f"[YTDL] Direct IP android client failed for '{target}': {str(err).splitlines()[0]}", flush=True)
 
-    # Step 3: Web client with cookies (if available)
+    # Step 4: Web client with cookies (if available)
     if cookies_available:
         try:
             ydl, _ = get_ytdl_instance(
